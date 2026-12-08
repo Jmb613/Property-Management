@@ -19,4 +19,13 @@ label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mut)
 input,select,textarea{font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
 summary{cursor:pointer;font-weight:600}.pre{white-space:pre-wrap}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;display:none;max-width:90%}
-.signin-hero{display:none}
+/* Sign-in page: Art Deco */
+body[data-view=login]{--bg:#0c0c0c;--card:#0c0c0c;--ink:#f1e6c8;--mut:#b4a885;--line:#b8963e;--acc:#d4af52;font-family:'Josefin Sans',system-ui,sans-serif}
+body[data-view=login] header{display:none}
+body[data-view=login] main{max-width:none;padding:0}
+.signin{min-height:100vh;min-height:100dvh;display:grid;gap:24px;padding:24px;place-content:center;justify-items:center;text-align:center;background:repeating-conic-gradient(from -90deg at 50% 100%,#d4af5222 0 4deg,transparent 4deg 12deg)}
+.signin-hero h1{font:400 clamp(40px,9vw,72px)/1.08 'Poiret One','Josefin Sans',sans-serif;margin:0 0 12px;text-wrap:balance}
+.signin-hero p{font-size:18px;color:var(--mut);margin:0 auto;max-width:34ch}
+.signin-box{width:100%;max-width:400px;margin:0;padding:24px;border:3px double var(--line);border-radius:0}
+.signin-box h2{font:400 30px 'Poiret One','Josefin Sans',sans-serif;margin-top:0}
+#gbtn{display:flex;justify-content:center;color-scheme:light}
