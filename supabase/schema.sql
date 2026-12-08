@@ -251,3 +251,4 @@ create policy leases_tenant_read on storage.objects for select to authenticated
   using (bucket_id = 'leases' and (storage.foldername(name))[1] = (select private.my_tenant_id())::text);
 
 -- Automatic emails: see supabase/emails.sql
+-- Rent receipts: see supabase/receipts.sql

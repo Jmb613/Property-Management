@@ -28,7 +28,8 @@
     compliance_items: [{ id: 'k1', title: 'Bed bug annual report', due_date: day(20), recurrence: 'annual', done: false, notes: 'Filing window closes at year end.' }, { id: 'k2', title: 'Property tax installment', due_date: day(25), recurrence: 'quarterly', done: false, notes: 'Pay online.' }],
     handover_questions: [{ id: 'q1', area: 'Rent', question: 'Where is rent deposited?', sort: 1 }, { id: 'q2', area: 'Repairs', question: 'Who do you call for heat?', sort: 2 }],
     settings: [{ id: 1, payment_instructions: 'Pay by check, money order or Zelle to the management office.', emergency_phone: '(555) 010-0142', online_payments_enabled: false }],
-    admins: [{ email: 'owner@example.com' }]
+    admins: [{ email: 'owner@example.com' }],
+    receipts: [{ id: 'rc1', number: 1, tenant_id: 't1', tenant_name: 'Maya Rivera', premises: '48 Alder Street (sample), Unit 2A', period: 'this month rent (part)', amount: 2000, method: 'money_order', reference: '100', received_on: month + '02', signer_name: 'Sample Owner', signer_title: 'Managing Agent', emailed_at: day(0) }]
   };
 
   let n = 0;
@@ -47,7 +48,7 @@
         if (name === 'tenants') out = out.filter(r => r.id === 't1');
         else if (name === 'units') out = out.filter(r => r.id === 'u1');
         else if (name === 'properties') out = out.filter(r => r.id === 'p1');
-        else if (['charges', 'payments', 'repair_requests'].includes(name)) out = out.filter(r => r.tenant_id === 't1');
+        else if (['charges', 'payments', 'repair_requests', 'receipts'].includes(name)) out = out.filter(r => r.tenant_id === 't1');
       }
       return { data: one ? out[0] : out, error: null };
     };

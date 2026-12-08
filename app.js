@@ -110,11 +110,11 @@ function repairCard(r) {
 }
 
 async function renderTenant() {
-  const [t, units, props, charges, payments, repairs, settings] = await Promise.all([
+  const [t, units, props, charges, payments, repairs, settings, receipts] = await Promise.all([
     all('tenants'), all('units'), all('properties'), all('charges', 'due_date', false),
-    all('payments', 'paid_on', false), all('repair_requests', 'created_at', false), all('settings')]);
+    all('payments', 'paid_on', false), all('repair_requests', 'created_at', false), all('settings'), all('receipts', 'number', false)]);
   const who = t[0], s = settings[0] || {}, u = units[0], p = props[0];
-  D = { tenant: who };
+  D = { tenant: who, receipts };
   const page = PAGES.some(x => x[0] === tab) ? tab : 'home';
   const live = charges.filter(c => !c.voided);
   const bal = Math.round((sum(live) - sum(payments.filter(x => x.status === 'confirmed'))) * 100) / 100;
@@ -170,7 +170,7 @@ async function renderTenant() {
       <h2>Tell us you paid</h2><div class="card">${form('report', [field('amount', 'Amount', 'number', bal > 0 ? (bal - waiting > 0 ? (bal - waiting).toFixed(2) : '') : '', 'required min="0.01" step="0.01" inputmode="decimal"'), field('paid_on', 'Date sent', 'date', today(), 'required'), select('method', 'How', METHODS), field('reference', 'Check or confirmation number')], 'Send to management')}<p class="mut">It counts once management confirms it arrived.</p></div>`}</div></div>`,
     repairs: () => html`<div class="cols"><div><h2>New request</h2>${emergency}<div class="card">${form('repair', [field('title', 'What is wrong?', 'text', '', 'required maxlength="150"'), select('urgency', 'Urgency', ['normal', 'urgent', 'emergency']), area('description', 'Details')], 'Send request')}</div></div>
       <div><h2>Your requests</h2>${repairs.length ? repairs.map(repairCard) : html`<p class="mut">No requests yet.</p>`}</div></div>`,
-    payments: () => html`<h2>Charges and payments</h2><div class="card">${list(activity)}</div>`,
+    payments: () => html`<h2>Charges and payments</h2><div class="card">${list(activity)}</div>${D.receipts.length ? html`<h2>Receipts</h2><div class="card">${receiptList(D.receipts)}</div>` : ''}`,
     residence: () => html`<h2>Your residence</h2><div class="card"><ul class="rows">${[['Name', who.full_name], ['Building', p?.name], ['Unit', u?.label], ['Monthly rent', money(who.monthly_rent)], ['Security deposit', money(who.security_deposit)], ['Lease ends', day(who.lease_end)], ['Emergency phone', s.emergency_phone]].filter(x => x[1]).map(([k, v]) => html`<li><span>${k}</span><b>${v}</b></li>`)}</ul></div>${who.lease_file ? html`<p>${leaseBtn(who.id, 'View my lease')}</p>` : ''}`
   };
   $('#nav').innerHTML = html`${PAGES.map(([k, v]) => go(k, v, k === page ? 'on' : ''))}`;
@@ -180,8 +180,8 @@ async function renderTenant() {
 /* ---------- admin ---------- */
 const TABS = ['overview', 'tenants', 'money', 'expenses', 'repairs', 'compliance', 'reports', 'handover', 'settings'];
 async function renderAdmin() {
-  const names = ['properties', 'units', 'tenants', 'tenant_balances', 'charges', 'payments', 'expenses', 'repair_requests', 'repair_notes', 'compliance_items', 'handover_questions', 'settings', 'admins'];
-  const orders = { properties: 'name', units: 'label', tenants: 'full_name', tenant_balances: 'tenant_id', charges: 'due_date', payments: 'paid_on', expenses: 'created_at', repair_requests: 'created_at', repair_notes: 'request_id', compliance_items: 'due_date', handover_questions: 'sort', admins: 'email' };
+  const names = ['properties', 'units', 'tenants', 'tenant_balances', 'charges', 'payments', 'expenses', 'repair_requests', 'repair_notes', 'compliance_items', 'handover_questions', 'settings', 'admins', 'receipts'];
+  const orders = { properties: 'name', units: 'label', tenants: 'full_name', tenant_balances: 'tenant_id', charges: 'due_date', payments: 'paid_on', expenses: 'created_at', repair_requests: 'created_at', repair_notes: 'request_id', compliance_items: 'due_date', handover_questions: 'sort', admins: 'email', receipts: 'number' };
   const res = await Promise.all(names.map(async n => {
     if (n === 'repair_notes' || n === 'admins' || n === 'tenant_balances') return check(await sb.from(n).select('*'));
     return all(n, orders[n], !['charges', 'payments', 'expenses', 'repair_requests'].includes(n));
@@ -254,6 +254,7 @@ const VIEWS = {
     <div class="card"><details><summary>Record a payment received</summary>${form('addPayment', [select('tenant_id', 'Tenant', tenantOpts()), field('amount', 'Amount', 'number', '', 'required min="0.01" step="0.01"'), field('paid_on', 'Date received', 'date', today(), 'required'), select('method', 'How', METHODS), field('reference', 'Check / money order number')], 'Record')}<p class="mut">Don't record security deposits here; they aren't income. Enter them on the tenant.</p></details></div>
     <div class="card"><details><summary>Add a charge (utility, late fee, opening balance)</summary>${form('addCharge', [select('tenant_id', 'Tenant', tenantOpts()), select('kind', 'Type', ['utility', 'late_fee', 'other']), field('amount', 'Amount', 'number', '', 'required min="0.01" step="0.01"'), field('due_date', 'Due', 'date', today(), 'required'), field('description', 'Description')], 'Add charge')}<p class="mut">NY late fee limit: lesser of $50 or 5% of monthly rent, only after a 5-day grace period.</p></details></div>
     <div class="card"><h3>Payments</h3>${paymentTable(D.payments)}</div>
+    <div class="card"><h3>Receipts</h3>${D.settings[0]?.receipt_signer && D.settings[0]?.receipt_title ? html`<p class="mut">Made and emailed when a payment is recorded or confirmed. Cash handed to you in person: also print, sign and hand it over right then.</p>` : html`<p class="bad">Receipts are not being emailed. Add your name and title in Settings.</p>`}${receiptList([...D.receipts].reverse())}</div>
     <div class="card"><h3>Charges</h3>${table(['Due', 'Tenant', 'For', 'Amount', ''], D.charges.map(c => html`<tr><td>${c.due_date}</td><td>${tName(c.tenant_id)}</td><td>${c.description || label(c.kind)}</td><td class="num">${money(c.amount)}</td><td>${c.voided ? 'void' : btn('voidCharge', c.id, 'Void')}</td></tr>`))}</div>`;
   },
   expenses() {
@@ -302,6 +303,7 @@ const VIEWS = {
     ${form('mailPassword', html`<label>Google app password (16 letters)<input name="password" type="password" autocomplete="off" required></label>`, 'Save password')}
     <p><a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">Create the app password</a></p>
     ${D.mailReady ? html`<p>${btn('testMail', '', 'Send test email')}</p>` : ''}</div>
+    <h2>Receipts and copies</h2><div class="card">${form('receiptSettings', [field('receipt_signer', 'Your name, as it signs receipts', 'text', s.receipt_signer, 'required'), field('receipt_title', 'Your title (for example Managing Agent)', 'text', s.receipt_title, 'required'), field('copy_email', 'Send copies of tenant emails to (blank = your admin Gmail)', 'email', s.copy_email)], 'Save')}<p class="mut">Saving your name signs each receipt electronically with it.</p></div>
     <h2>Buildings and units</h2><div class="card">${table(['Building', 'Address', 'Units'], D.properties.map(p => html`<tr><td>${p.name}</td><td>${p.address}</td><td>${D.units.filter(u => u.property_id === p.id).map(u => u.label).join(', ')}</td></tr>`))}
       <details><summary>Add a building</summary>${form('addProperty', [field('name', 'Short name', 'text', '', 'required'), field('address', 'Address')], 'Add')}</details>
       <details><summary>Add units</summary>${form('addUnits', [select('property_id', 'Building', D.properties.map(p => [p.id, p.name])), field('labels', 'Unit numbers, separated by commas', 'text', '', 'required')], 'Add')}</details></div>
@@ -309,6 +311,8 @@ const VIEWS = {
     <h2>Admins</h2><div class="card"><p class="mut">Admins see and change everything.</p>${table(['Google email'], D.admins.map(a => html`<tr><td>${a.email}</td></tr>`))}${form('addAdmin', field('email', 'Add admin (Google email)', 'email', '', 'required'), 'Add')}</div>`;
   }
 };
+const receiptList = rows => rows.length ? html`<ul class="rows">${rows.map(r => html`<li><span>No. ${r.number}, ${r.tenant_name}<small>${money(r.amount)} on ${day(r.received_on)}, ${r.voided_at ? 'VOID' : r.emailed_at ? 'emailed' : 'not emailed yet'}</small></span><button type="button" class="small" data-act="viewReceipt" data-id="${r.id}">View</button></li>`)}</ul>` : html`<p class="mut">No receipts yet.</p>`;
+
 function paymentTable(list) {
   return table(['Date', 'Tenant', 'How', 'Status', 'Amount', ''], list.map(p => html`<tr><td>${p.paid_on}</td><td>${tName(p.tenant_id)}</td><td>${label(p.method)} <span class="mut">${p.reference}</span></td><td>${p.status}</td><td class="num">${money(p.amount)}</td><td class="row">${p.status === 'reported' ? btn('confirm', p.id, 'Confirm received') : ''}${p.status !== 'void' ? btn('voidPay', p.id, 'Void') : ''}</td></tr>`));
 }
@@ -346,6 +350,7 @@ const FORMS = {
   addProperty: v => ins('properties', v),
   addUnits: v => ins('units', v.labels.split(',').map(l => l.trim()).filter(Boolean).map(l => ({ property_id: v.property_id, label: l }))),
   settings: v => upd('settings', 1, { ...v, online_payments_enabled: v.online_payments_enabled === 'true' }),
+  receiptSettings: v => upd('settings', 1, v),
   mailPassword: async v => { check(await sb.rpc('set_mail_password', { password: v.password || '' })); return 'Saved. Now tap Send test email.'; },
   addAdmin: v => { if (!confirm(`Give ${v.email} full access to everything?`)) return 'Cancelled.'; return ins('admins', { email: v.email.toLowerCase() }); }
 };
@@ -375,6 +380,14 @@ const ACTS = {
     if (error) throw new Error((await error.context?.json?.().catch(() => null))?.error || 'Could not send the test email.');
     toast(`Test email sent to ${data.to}.`);
   },
+  viewReceipt: async id => {
+    const r = D.receipts.find(x => x.id === id);
+    const box = document.createElement('div');
+    box.id = 'receipt';
+    box.innerHTML = html`<div class="paper"><h2>Rent receipt no. ${r.number}${r.voided_at ? ' (VOID)' : ''}</h2>${[['Date received', day(r.received_on)], ['Amount', money(r.amount)], ['Premises', r.premises], ['Period paid for', r.period], ['Paid by', `${label(r.method)} ${r.reference || ''}`], ['Received from', r.tenant_name], ['Received by', r.signer_name || ''], ['Title', r.signer_title || '']].map(([k, v]) => html`<p><b>${k}:</b> ${v}</p>`)}<p class="sign">Signature</p><div class="noprint row"><button type="button" class="primary" data-print>Print</button><button type="button" data-close>Close</button></div></div>`;
+    box.addEventListener('click', e => { if (e.target.closest('[data-print]')) print(); if (e.target.closest('[data-close]')) box.remove(); });
+    document.body.append(box);
+  },
   csv: async () => downloadCsv()
 };
 
@@ -392,7 +405,7 @@ document.addEventListener('click', async ev => {
   const t = ev.target.closest('[data-tab]'), a = ev.target.closest('[data-act]');
   try {
     if (t) { tab = t.dataset.tab; await render(); scrollTo(0, 0); }
-    else if (a) { a.disabled = true; await ACTS[a.dataset.act](a.dataset.id); a.disabled = false; if (!['logout', 'pay', 'csv', 'viewLease'].includes(a.dataset.act)) await render(); }
+    else if (a) { a.disabled = true; await ACTS[a.dataset.act](a.dataset.id); a.disabled = false; if (!['logout', 'pay', 'csv', 'viewLease', 'viewReceipt'].includes(a.dataset.act)) await render(); }
   } catch (e) { if (a) a.disabled = false; fail(e); }
 });
 document.addEventListener('change', async ev => {

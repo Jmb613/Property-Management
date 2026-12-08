@@ -10,6 +10,25 @@ const firstOfNextMonth = (d) => { const x = at(d); return iso(new Date(Date.UTC(
 
 const NOT_NOTICE = 'This is a courtesy reminder only. It is not a legal notice or demand, and it does not change your lease, your rights or any deadline.';
 
+export function receiptEmail(r) {
+  return {
+    subject: `Rent receipt no. ${r.number}: ${usd(r.amount)} received ${nice(r.received_on)}`,
+    text: `RENT RECEIPT no. ${r.number}
+
+Date received: ${nice(r.received_on)}
+Amount: ${usd(r.amount)}
+Premises: ${r.premises}
+Period paid for: ${r.period}
+Paid by: ${r.method.replace(/_/g, ' ')}${r.reference ? ' ' + r.reference : ''}
+Received from: ${r.tenant_name}
+
+Electronically signed: ${r.signer_name}
+Title: ${r.signer_title}
+
+This receipt acknowledges the payment above. Keep it for your records.`,
+  };
+}
+
 export function plan({ today, owner, site, tenants, charges, payments }) {
   const out = [];
   for (const t of tenants) {
