@@ -44,7 +44,8 @@ async function boot() {
   $('#nav').innerHTML = '';
   if (!session) {
     $('#who').innerHTML = '';
-    $('#app').innerHTML = html`<div class="card"><h2>Sign in</h2><p>Use the Google account your property manager has on file.</p><button class="primary" data-act="login">Continue with Google</button></div>`;
+    $('#app').innerHTML = html`<div class="card"><h2>Sign in</h2><p>Use the Google account your property manager has on file.</p><div id="gbtn">Loading Google sign-in…</div></div>`;
+    await googleButton();
     return;
   }
   $('#who').innerHTML = html`${session.user.email} <button class="small" data-act="logout">Sign out</button>`;
@@ -54,6 +55,24 @@ async function boot() {
     return;
   }
   await render();
+}
+
+// Google's own button. Google returns a signed ID token that Supabase verifies; no secret or password here.
+async function googleButton() {
+  for (let i = 0; i < 100 && !window.google?.accounts; i++) await new Promise(r => setTimeout(r, 100));
+  if (!window.google?.accounts) { $('#gbtn').textContent = 'Google sign-in did not load. Open this page in Safari or Chrome and refresh.'; return; }
+  const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  const nonce = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const hashed = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce)));
+  google.accounts.id.initialize({
+    client_id: CONFIG.googleClientId, nonce: hashed,
+    callback: async ({ credential }) => {
+      try { check(await sb.auth.signInWithIdToken({ provider: 'google', token: credential, nonce })); await boot(); }
+      catch (e) { fail(e); }
+    }
+  });
+  $('#gbtn').textContent = '';
+  google.accounts.id.renderButton($('#gbtn'), { theme: 'outline', size: 'large', text: 'signin_with', width: 260 });
 }
 
 async function render() {
@@ -252,7 +271,6 @@ const FORMS = {
 };
 
 const ACTS = {
-  login: async () => check(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } })),
   logout: async () => { await sb.auth.signOut(); location.reload(); },
   pay: async () => { const { data, error } = await sb.functions.invoke('create-checkout'); if (error || !data?.url) throw new Error('Online payment is not available right now.'); location.href = data.url; },
   hold: id => upd('tenants', id, { hold_payments: !by(D.tenants, id).hold_payments }),
@@ -281,7 +299,7 @@ document.addEventListener('click', async ev => {
   const t = ev.target.closest('[data-tab]'), a = ev.target.closest('[data-act]');
   try {
     if (t) { tab = t.dataset.tab; await render(); }
-    else if (a) { a.disabled = true; await ACTS[a.dataset.act](a.dataset.id); a.disabled = false; if (!['login', 'logout', 'pay', 'csv'].includes(a.dataset.act)) await render(); }
+    else if (a) { a.disabled = true; await ACTS[a.dataset.act](a.dataset.id); a.disabled = false; if (!['logout', 'pay', 'csv'].includes(a.dataset.act)) await render(); }
   } catch (e) { if (a) a.disabled = false; fail(e); }
 });
 document.addEventListener('change', async ev => { if (ev.target.id === 'year') { year = +ev.target.value; await render(); } });
