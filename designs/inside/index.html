@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pick a layout</title>
+<link rel="stylesheet" href="../gallery.css?v=2">
+</head>
+<body>
+<header>
+  <div class="row">
+    <button id="prev" aria-label="Previous layout">‹ Back</button>
+    <div class="title"><strong id="name"></strong><span id="about"></span></div>
+    <button id="next" aria-label="Next layout">Next ›</button>
+  </div>
+  <div class="row"><select id="pick" aria-label="Jump to a layout"></select></div>
+</header>
+<iframe id="frame" title="Layout preview"></iframe>
+<script src="list.js"></script>
+<script src="gallery.js"></script>
+</body>
+</html>
