@@ -1,5 +1,5 @@
-:root{--bg:#0c0c0c;--card:#141311;--ink:#f1e6c8;--mut:#b4a885;--line:#b8963e;--acc:#d4af52;--bad:#ff9a80;color-scheme:dark}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Josefin Sans',system-ui,sans-serif}
+:root{--bg:#0f0e0c;--card:#1b1916;--ink:#f7f4ec;--mut:#c2bcae;--line:#38342b;--acc:#d9b55b;--bad:#ff9d8c;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
 header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 #who{font-size:13px;color:var(--mut);display:flex;gap:8px;align-items:center}
 nav{display:flex;gap:6px;overflow-x:auto;padding:8px 16px}
@@ -18,20 +18,6 @@ label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mut)
 input,select,textarea{font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
 summary{cursor:pointer;font-weight:600}.pre{white-space:pre-wrap}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;display:none;max-width:90%}
-/* Art Deco theme, whole site */
-html{background:var(--bg)}
-body{background:transparent;min-height:100vh}
-body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:repeating-conic-gradient(from -90deg at 50% 100%,#d4af5222 0 4deg,transparent 4deg 12deg)}
-h1,h2,h3,header strong,.big{font-family:'Poiret One','Josefin Sans',sans-serif}
-header{flex-direction:column;border-bottom:3px double var(--line);background:var(--bg)}
-header strong{font-size:30px;font-weight:400;color:var(--acc);letter-spacing:.12em}
-h2{font-size:28px;font-weight:400;text-align:center}h3{font-size:19px}
-.big{font-size:32px;color:var(--acc)}
-.card{border:3px double var(--line);border-radius:0}
-button,.btn,input,select,textarea,#toast{border-radius:0}
-nav{justify-content:safe center}
-nav button.on{background:var(--acc);border-color:var(--acc);color:var(--bg)}
-main>.mut{text-align:center}
 /* Sign-in page */
 body[data-view=login] header{display:none}
 body[data-view=login] main{max-width:none;padding:0}
@@ -41,3 +27,9 @@ body[data-view=login] main{max-width:none;padding:0}
 .signin-box{width:100%;max-width:400px;margin:0;padding:24px;background:var(--bg)}
 .signin-box h2{margin-top:0}
 #gbtn{display:flex;justify-content:center;color-scheme:light}
+body[data-view=login]{--line:#b8963e;--mut:#b4a885;font-family:'Josefin Sans',system-ui,sans-serif}
+body[data-view=login]::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:repeating-conic-gradient(from -90deg at 50% 100%,#d4af5222 0 4deg,transparent 4deg 12deg)}
+html{background:var(--bg)}
+body[data-view=login]{background:transparent}
+.signin-hero h1,.signin-box h2{font-family:'Poiret One','Josefin Sans',sans-serif}
+.signin-box{border:3px double var(--line);border-radius:0}
