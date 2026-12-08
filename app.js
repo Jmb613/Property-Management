@@ -160,7 +160,7 @@ async function renderTenant() {
   const emergency = s.emergency_phone ? html`<p class="warn">Gas, fire, flood or no heat? Call 911 if anyone is in danger, then ${s.emergency_phone}. Don't rely on this form.</p>` : html`<p class="warn">In an emergency call 911 or phone management. Don't rely on this form.</p>`;
 
   const left = who.lease_end ? daysUntil(who.lease_end) : null;
-  const reminder = left !== null && left >= 0 && left <= 31 ? html`<div class="card remind"><h3>Your lease ends ${day(who.lease_end)}</h3><p>${left === 0 ? 'That is today.' : left === 1 ? 'That is tomorrow.' : `That is in ${left} days.`} Please contact management about renewal.</p></div>` : '';
+  const reminder = left !== null && left >= 0 && left <= 90 ? html`<div class="card remind"><h3>Your lease ends ${day(who.lease_end)}</h3><p>${left === 0 ? 'That is today.' : left === 1 ? 'That is tomorrow.' : `That is in ${left} days.`} Please contact management about renewal.</p><p class="mut">A courtesy reminder, not a legal notice.</p></div>` : '';
   const views = {
     home: () => html`${reminder}<div class="cols"><div>${status}<h2>${year_} rent</h2><ul class="year">${bars}</ul></div>
       <div><h2>Repairs</h2>${open.length ? open.slice(0, 2).map(repairCard) : html`<p class="mut">No open repairs.</p>`}${go('repairs', 'Report a problem')}
@@ -187,6 +187,7 @@ async function renderAdmin() {
     return all(n, orders[n], !['charges', 'payments', 'expenses', 'repair_requests'].includes(n));
   }));
   D = Object.fromEntries(names.map((n, i) => [n, res[i]]));
+  D.mailReady = (await sb.rpc('mail_ready')).data === true;
   $('#nav').innerHTML = html`${TABS.map(t => html`<button data-tab="${t}" class="${t === tab ? 'on' : ''}">${t[0].toUpperCase() + t.slice(1)}</button>`)}`;
   $('#app').innerHTML = VIEWS[tab]();
 }
@@ -296,7 +297,12 @@ const VIEWS = {
   },
   settings() {
     const s = D.settings[0] || {};
-    return html`<h2>Buildings and units</h2><div class="card">${table(['Building', 'Address', 'Units'], D.properties.map(p => html`<tr><td>${p.name}</td><td>${p.address}</td><td>${D.units.filter(u => u.property_id === p.id).map(u => u.label).join(', ')}</td></tr>`))}
+    return html`<h2>Automatic emails</h2><div class="card"><p class="${D.mailReady ? '' : 'bad'}">${D.mailReady ? 'On. Sent each morning from your Gmail.' : 'Off until you add a Google app password.'}</p>
+    <p class="mut">Tenants: rent 3 days before the 1st, and lease ending 90 days ahead. You: lease deadline 120 days ahead, and unpaid rent after 5 days. Nothing goes to a tenant on payment hold.</p>
+    ${form('mailPassword', html`<label>Google app password (16 letters)<input name="password" type="password" autocomplete="off" required></label>`, 'Save password')}
+    <p><a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">Create the app password</a></p>
+    ${D.mailReady ? html`<p>${btn('testMail', '', 'Send test email')}</p>` : ''}</div>
+    <h2>Buildings and units</h2><div class="card">${table(['Building', 'Address', 'Units'], D.properties.map(p => html`<tr><td>${p.name}</td><td>${p.address}</td><td>${D.units.filter(u => u.property_id === p.id).map(u => u.label).join(', ')}</td></tr>`))}
       <details><summary>Add a building</summary>${form('addProperty', [field('name', 'Short name', 'text', '', 'required'), field('address', 'Address')], 'Add')}</details>
       <details><summary>Add units</summary>${form('addUnits', [select('property_id', 'Building', D.properties.map(p => [p.id, p.name])), field('labels', 'Unit numbers, separated by commas', 'text', '', 'required')], 'Add')}</details></div>
     <h2>Tenant portal</h2><div class="card">${form('settings', [area('payment_instructions', 'How to pay (tenants see this)', s.payment_instructions), field('emergency_phone', 'Emergency phone', 'tel', s.emergency_phone), select('online_payments_enabled', 'Online bank payments (needs Stripe setup)', [['false', 'Off'], ['true', 'On']], s.online_payments_enabled)], 'Save')}</div>
@@ -340,6 +346,7 @@ const FORMS = {
   addProperty: v => ins('properties', v),
   addUnits: v => ins('units', v.labels.split(',').map(l => l.trim()).filter(Boolean).map(l => ({ property_id: v.property_id, label: l }))),
   settings: v => upd('settings', 1, { ...v, online_payments_enabled: v.online_payments_enabled === 'true' }),
+  mailPassword: async v => { check(await sb.rpc('set_mail_password', { password: v.password || '' })); return 'Saved. Now tap Send test email.'; },
   addAdmin: v => { if (!confirm(`Give ${v.email} full access to everything?`)) return 'Cancelled.'; return ins('admins', { email: v.email.toLowerCase() }); }
 };
 
@@ -363,6 +370,11 @@ const ACTS = {
   delExpense: async id => confirm('Delete this expense?') && check(await sb.from('expenses').delete().eq('id', id)),
   done: id => upd('compliance_items', id, { done: true, done_at: new Date().toISOString() }),
   delCompliance: async id => confirm('Remove this item?') && check(await sb.from('compliance_items').delete().eq('id', id)),
+  testMail: async () => {
+    const { data, error } = await sb.functions.invoke('send-reminders');
+    if (error) throw new Error((await error.context?.json?.().catch(() => null))?.error || 'Could not send the test email.');
+    toast(`Test email sent to ${data.to}.`);
+  },
   csv: async () => downloadCsv()
 };
 

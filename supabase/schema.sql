@@ -249,3 +249,5 @@ create policy leases_admin on storage.objects for all to authenticated
   with check (bucket_id = 'leases' and (select private.is_admin()));
 create policy leases_tenant_read on storage.objects for select to authenticated
   using (bucket_id = 'leases' and (storage.foldername(name))[1] = (select private.my_tenant_id())::text);
+
+-- Automatic emails: see supabase/emails.sql
