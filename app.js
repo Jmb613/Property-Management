@@ -205,6 +205,10 @@ const tenantFields = t => [field('full_name', 'Legal name', 'text', t.full_name,
   select('unit_id', 'Unit', unitOpts(), t.unit_id), field('monthly_rent', 'Monthly rent', 'number', t.monthly_rent, 'required min="0" step="0.01"'), field('security_deposit', 'Security deposit held', 'number', t.security_deposit ?? 0, 'min="0" step="0.01"'),
   field('lease_start', 'Lease start', 'date', t.lease_start), field('lease_end', 'Lease end', 'date', t.lease_end)];
 
+const paymentFields = () => [field('amount', 'Amount', 'number', '', 'required min="0.01" step="0.01" inputmode="decimal"'), field('paid_on', 'Date received', 'date', today(), 'required'),
+  select('method', 'Cash or check?', METHODS, 'cash'), field('reference', 'Check / money order number'),
+  html`<label>Photo of the check or cash (optional)<input name="photo" type="file" accept="image/jpeg,image/png,application/pdf"></label>`];
+
 const expenseTable = list => table(['Paid / due', 'Property', 'Category', 'Vendor', 'Amount', ''], list.map(e => html`<tr><td>${e.paid_on || html`<span class="bad">due ${e.due_date || '?'}</span>`}</td><td>${propName(e.property_id)}</td><td>${label(e.category)}<div class="mut">${e.note}</div></td><td>${e.vendor}</td><td class="num">${money(e.amount)}</td><td class="row">${e.paid_on ? '' : btn('paid', e.id, 'Mark paid')}${btn('delExpense', e.id, 'Delete')}</td></tr>`));
 
 function totals() {
@@ -246,12 +250,13 @@ const VIEWS = {
       ${t.hold_payments ? html`<p class="bad">Payment hold is ON</p>` : ''}
       <div class="row">${btn('hold', t.id, t.hold_payments ? 'Lift payment hold' : 'Put payment hold')}${btn('active', t.id, t.active ? 'Mark moved out' : 'Reactivate')}</div>
       <div class="lease">${t.lease_file ? leaseBtn(t.id, 'View lease') : html`<span class="mut">No lease uploaded.</span>`}<label>${t.lease_file ? 'Replace lease' : 'Upload lease'} (PDF or photo)<input type="file" accept="application/pdf,image/jpeg,image/png" data-lease="${t.id}"></label></div>
+      <details><summary>Add cash or check payment</summary>${form('addPayment', paymentFields(), 'Save payment', t.id)}</details>
       <details><summary class="mut">Edit</summary>${form('editTenant', tenantFields(t), 'Save', t.id)}</details></div>`)}`;
   },
   money() {
     return html`<h2>Rent and payments</h2>
     <div class="card"><h3>Post monthly rent</h3><p class="mut">Charges every active tenant once for the month. Safe to press twice. Full month, no proration.</p>${form('postRent', field('month', 'Month', 'month', today().slice(0, 7), 'required'), 'Post rent')}</div>
-    <div class="card"><details><summary>Record a payment received</summary>${form('addPayment', [select('tenant_id', 'Tenant', tenantOpts()), field('amount', 'Amount', 'number', '', 'required min="0.01" step="0.01"'), field('paid_on', 'Date received', 'date', today(), 'required'), select('method', 'How', METHODS), field('reference', 'Check / money order number')], 'Record')}<p class="mut">Don't record security deposits here; they aren't income. Enter them on the tenant.</p></details></div>
+    <div class="card"><details><summary>Add cash or check payment</summary>${form('addPayment', [select('tenant_id', 'Tenant', tenantOpts()), ...paymentFields()], 'Save payment')}<p class="mut">Don't record security deposits here; they aren't income. Enter them on the tenant.</p></details></div>
     <div class="card"><details><summary>Add a charge (utility, late fee, opening balance)</summary>${form('addCharge', [select('tenant_id', 'Tenant', tenantOpts()), select('kind', 'Type', ['utility', 'late_fee', 'other']), field('amount', 'Amount', 'number', '', 'required min="0.01" step="0.01"'), field('due_date', 'Due', 'date', today(), 'required'), field('description', 'Description')], 'Add charge')}<p class="mut">NY late fee limit: lesser of $50 or 5% of monthly rent, only after a 5-day grace period.</p></details></div>
     <div class="card"><h3>Payments</h3>${paymentTable(D.payments)}</div>
     <div class="card"><h3>Receipts</h3>${D.settings[0]?.receipt_signer && D.settings[0]?.receipt_title ? html`<p class="mut">Made and emailed when a payment is recorded or confirmed. Cash handed to you in person: also print, sign and hand it over right then.</p>` : html`<p class="bad">Receipts are not being emailed. Add your name and title in Settings.</p>`}${receiptList([...D.receipts].reverse())}</div>
@@ -314,7 +319,7 @@ const VIEWS = {
 const receiptList = rows => rows.length ? html`<ul class="rows">${rows.map(r => html`<li><span>No. ${r.number}, ${r.tenant_name}<small>${money(r.amount)} on ${day(r.received_on)}, ${r.voided_at ? 'VOID' : r.emailed_at ? 'emailed' : 'not emailed yet'}</small></span><button type="button" class="small" data-act="viewReceipt" data-id="${r.id}">View</button></li>`)}</ul>` : html`<p class="mut">No receipts yet.</p>`;
 
 function paymentTable(list) {
-  return table(['Date', 'Tenant', 'How', 'Status', 'Amount', ''], list.map(p => html`<tr><td>${p.paid_on}</td><td>${tName(p.tenant_id)}</td><td>${label(p.method)} <span class="mut">${p.reference}</span></td><td>${p.status}</td><td class="num">${money(p.amount)}</td><td class="row">${p.status === 'reported' ? btn('confirm', p.id, 'Confirm received') : ''}${p.status !== 'void' ? btn('voidPay', p.id, 'Void') : ''}</td></tr>`));
+  return table(['Date', 'Tenant', 'How', 'Status', 'Amount', ''], list.map(p => html`<tr><td>${p.paid_on}</td><td>${tName(p.tenant_id)}</td><td>${label(p.method)} <span class="mut">${p.reference}</span></td><td>${p.status}</td><td class="num">${money(p.amount)}</td><td class="row">${p.status === 'reported' ? btn('confirm', p.id, 'Confirm received') : ''}${p.proof_file ? btn('viewProof', p.id, 'Photo') : ''}${p.status !== 'void' ? btn('voidPay', p.id, 'Void') : ''}</td></tr>`));
 }
 
 function downloadCsv() {
@@ -331,7 +336,7 @@ function downloadCsv() {
 /* ---------- actions ---------- */
 const upd = async (t, id, v) => check(await sb.from(t).update(v).eq('id', id).select().single());
 const ins = async (t, v) => check(await sb.from(t).insert(v));
-const clean = v => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x.trim() === '' ? null : x.trim()]));
+const clean = v => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x !== 'string' ? x : x.trim() === '' ? null : x.trim()]));
 const tenantValues = v => ({ ...v, email: v.email.toLowerCase(), security_deposit: v.security_deposit ?? 0 });
 
 const FORMS = {
@@ -340,7 +345,16 @@ const FORMS = {
   addTenant: v => ins('tenants', tenantValues(v)),
   editTenant: (v, id) => upd('tenants', id, tenantValues(v)),
   postRent: async v => { const n = check(await sb.rpc('post_rent', { month: v.month + '-01' })); return `Posted ${n} rent charge(s).`; },
-  addPayment: v => ins('payments', v),
+  addPayment: async ({ photo, ...v }, id) => {
+    const tenant_id = v.tenant_id || id;
+    let proof_file = null;
+    if (photo?.size) {
+      proof_file = `${tenant_id}/${Date.now()}.${photo.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg'}`;
+      check(await sb.storage.from('proofs').upload(proof_file, photo, { contentType: photo.type }));
+    }
+    await ins('payments', { ...v, tenant_id, proof_file });
+    return 'Payment saved. It now shows on the tenant\'s account.';
+  },
   addCharge: v => ins('charges', v),
   addExpense: v => ins('expenses', v),
   addCompliance: v => ins('compliance_items', v),
@@ -355,16 +369,18 @@ const FORMS = {
   addAdmin: v => { if (!confirm(`Give ${v.email} full access to everything?`)) return 'Cancelled.'; return ins('admins', { email: v.email.toLowerCase() }); }
 };
 
+async function openPrivate(bucket, path) {
+  const tabbed = window.open('', '_blank');
+  const { data, error } = await sb.storage.from(bucket).createSignedUrl(path, 120);
+  if (error) { tabbed?.close(); throw error; }
+  if (tabbed) { tabbed.opener = null; tabbed.location = data.signedUrl; } else location.href = data.signedUrl;
+}
+
 const ACTS = {
   logout: async () => { await sb.auth.signOut(); location.reload(); },
   // The file is private: a link that works for two minutes is made on each view.
-  viewLease: async id => {
-    const path = me.admin ? by(D.tenants, id)?.lease_file : D.tenant.lease_file;
-    const tabbed = window.open('', '_blank');
-    const { data, error } = await sb.storage.from('leases').createSignedUrl(path, 120);
-    if (error) { tabbed?.close(); throw error; }
-    if (tabbed) { tabbed.opener = null; tabbed.location = data.signedUrl; } else location.href = data.signedUrl;
-  },
+  viewLease: async id => openPrivate('leases', me.admin ? by(D.tenants, id)?.lease_file : D.tenant.lease_file),
+  viewProof: async id => openPrivate('proofs', by(D.payments, id)?.proof_file),
   pay: async () => { const { data, error } = await sb.functions.invoke('create-checkout'); if (error || !data?.url) throw new Error('Online payment is not available right now.'); location.href = data.url; },
   hold: id => upd('tenants', id, { hold_payments: !by(D.tenants, id).hold_payments }),
   active: id => confirm('Change this tenant\'s portal access?') && upd('tenants', id, { active: !by(D.tenants, id).active }),
@@ -405,7 +421,7 @@ document.addEventListener('click', async ev => {
   const t = ev.target.closest('[data-tab]'), a = ev.target.closest('[data-act]');
   try {
     if (t) { tab = t.dataset.tab; await render(); scrollTo(0, 0); }
-    else if (a) { a.disabled = true; await ACTS[a.dataset.act](a.dataset.id); a.disabled = false; if (!['logout', 'pay', 'csv', 'viewLease', 'viewReceipt'].includes(a.dataset.act)) await render(); }
+    else if (a) { a.disabled = true; await ACTS[a.dataset.act](a.dataset.id); a.disabled = false; if (!['logout', 'pay', 'csv', 'viewLease', 'viewProof', 'viewReceipt'].includes(a.dataset.act)) await render(); }
   } catch (e) { if (a) a.disabled = false; fail(e); }
 });
 document.addEventListener('change', async ev => {

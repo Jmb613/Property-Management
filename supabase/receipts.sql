@@ -83,3 +83,11 @@ begin
 end $$;
 create trigger signer_saved after update of receipt_signer, receipt_title on public.settings for each row execute function private.signer_saved();
 revoke execute on function private.send_receipts(), private.receipt_period(public.payments), private.issue_receipt(), private.signer_saved() from public, anon, authenticated;
+
+-- Photos of checks or cash (migration "payment_photos"). Admin only: checks show account numbers.
+alter table public.payments add column proof_file text;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('proofs', 'proofs', false, 15728640, array['image/jpeg','image/png','image/webp','image/heic','application/pdf']);
+create policy proofs_admin on storage.objects for all to authenticated
+  using (bucket_id = 'proofs' and (select private.is_admin()))
+  with check (bucket_id = 'proofs' and (select private.is_admin()));
