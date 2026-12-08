@@ -33,3 +33,36 @@ html{background:var(--bg)}
 body[data-view=login]{background:transparent}
 .signin-hero h1,.signin-box h2{font-family:'Poiret One','Josefin Sans',sans-serif}
 .signin-box{border:3px double var(--line);border-radius:0}
+/* Wide screens */
+main,header,nav{width:100%;max-width:1160px;margin-inline:auto}
+nav{margin-bottom:0}
+/* Tenant */
+body[data-view=tenant]{font-size:17px}
+body[data-view=tenant] nav{gap:0;padding:0;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+body[data-view=tenant] nav button{flex:1;border:0;border-radius:0;background:none;color:var(--mut);padding:14px 2px;font-size:15px}
+body[data-view=tenant] nav button.on{color:var(--acc);box-shadow:inset 0 -3px var(--acc)}
+.hello{font-size:24px;font-weight:700;margin:16px 0 0}.hello .mut{display:block;font-size:15px;font-weight:400}
+.cols{display:grid;gap:0 32px;align-items:start}.cols>div{min-width:0}
+@media(min-width:760px){.cols{grid-template-columns:1fr 1fr}main{padding-inline:28px}}
+.status{padding:24px}
+.state{font-size:18px;font-weight:600}.status.due .state{color:var(--acc)}.status.ok .state{color:#8fd6a0}.status.wait .state{color:var(--ink)}
+.amount{font-size:clamp(56px,14vw,84px);font-weight:700;line-height:1.1;letter-spacing:-.02em;margin:6px 0}
+.wide-btn{width:100%;padding:15px;font-size:18px;font-weight:700}
+.year{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.year li{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;color:var(--mut)}
+.year i{display:grid;place-items:center;width:100%;height:52px;border:1px solid var(--line);border-radius:8px;font-style:normal;font-size:20px;font-weight:700}
+.year .ok i{background:var(--acc);border-color:var(--acc);color:var(--bg)}.year .part i{border-color:var(--acc);color:var(--acc)}.year .due i{border-color:var(--bad);color:var(--bad)}
+.year .current{color:var(--ink);font-weight:700}.year .current i{outline:2px solid var(--ink);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.rows{list-style:none;padding:0;margin:0}
+.rows li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.rows li:last-child{border-bottom:0}.rows small{display:block;color:var(--mut);font-size:13px}.rows b{text-align:right}
+.rows .paid{color:#8fd6a0}.rows .pending{color:var(--mut)}
+.track{display:flex;list-style:none;padding:0;margin:12px 0;gap:4px;font-size:13px}
+.track li{flex:1;border-top:5px solid var(--line);padding-top:5px;color:var(--mut)}.track li.done{border-color:var(--acc);color:var(--ink)}
+.warn{border-left:3px solid var(--bad);padding-left:12px}
+body[data-view=tenant] input,body[data-view=tenant] select,body[data-view=tenant] textarea{font-size:17px;padding:11px}
+.amount{font-size:clamp(40px,11vw,76px);overflow-wrap:anywhere}
+@media(min-width:760px){.amount{font-size:clamp(48px,6.4vw,76px)}}
+@media(max-width:440px){body[data-view=tenant] nav button{flex:1 1 auto;font-size:14px;padding-inline:0}}
+@media(max-width:360px){body[data-view=tenant] nav button{font-size:12.5px}}

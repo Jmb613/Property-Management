@@ -79,36 +79,97 @@ async function googleButton() {
 
 async function render() {
   document.body.dataset.view = me.admin ? 'admin' : 'tenant';
-  document.body.dataset.tab = tab;
   if (me.admin) return renderAdmin();
   return renderTenant();
 }
 
 /* ---------- tenant ---------- */
+const PAGES = [['home', 'Home'], ['pay', 'Pay'], ['repairs', 'Repairs'], ['payments', 'Payments'], ['residence', 'Residence']];
+const day = (d, opts = { month: 'short', day: 'numeric', year: 'numeric' }) => d ? new Date(String(d).slice(0, 10) + 'T12:00').toLocaleDateString('en-US', opts) : '';
+const STAGE = { new: 0, scheduled: 1, in_progress: 1, done: 2, closed: 2 };
+const go = (page, text, cls = '') => html`<button type="button" class="${cls}" data-tab="${page}">${text}</button>`;
+
+// Confirmed money pays the oldest charges first, so each month can say whether it is paid.
+function ledger(charges, payments) {
+  let money_ = Math.round(sum(payments.filter(x => x.status === 'confirmed')) * 100);
+  return [...charges].sort((a, b) => a.due_date.localeCompare(b.due_date)).map(c => {
+    const cents = Math.round(c.amount * 100), covered = Math.max(0, Math.min(cents, money_));
+    money_ -= covered;
+    return { ...c, owed: (cents - covered) / 100 };
+  });
+}
+
+function repairCard(r) {
+  const at = STAGE[r.status] ?? 0;
+  return html`<article class="card"><h3>${r.title}</h3><div class="mut">Sent ${day(r.created_at)}${r.urgency === 'normal' ? '' : ', ' + r.urgency}</div>
+    <ol class="track">${['Received', 'Scheduled', 'Fixed'].map((s, i) => html`<li class="${i <= at ? 'done' : ''}">${s}</li>`)}</ol>
+    ${r.description ? html`<p class="pre">${r.description}</p>` : ''}${r.owner_reply ? html`<p class="pre"><b>Management:</b> ${r.owner_reply}</p>` : ''}</article>`;
+}
+
 async function renderTenant() {
   const [t, units, props, charges, payments, repairs, settings] = await Promise.all([
     all('tenants'), all('units'), all('properties'), all('charges', 'due_date', false),
     all('payments', 'paid_on', false), all('repair_requests', 'created_at', false), all('settings')]);
-  const me_ = t[0], s = settings[0] || {}, u = units[0], p = props[0];
-  D = { tenant: me_ };
+  const who = t[0], s = settings[0] || {}, u = units[0], p = props[0];
+  D = { tenant: who };
+  const page = PAGES.some(x => x[0] === tab) ? tab : 'home';
   const live = charges.filter(c => !c.voided);
-  const bal = sum(live) - sum(payments.filter(x => x.status === 'confirmed'));
+  const bal = Math.round((sum(live) - sum(payments.filter(x => x.status === 'confirmed'))) * 100) / 100;
+  const waiting = sum(payments.filter(x => x.status === 'reported' || x.status === 'processing'));
   const processing = sum(payments.filter(x => x.status === 'processing'));
-  const canPay = s.online_payments_enabled && !me_.hold_payments && bal - processing >= 0.5;
-  $('#app').innerHTML = html`
-  <h2>${me_.full_name}</h2><p class="mut">${p?.name} · Unit ${u?.label} · Monthly rent ${money(me_.monthly_rent)}</p>
-  <div class="card balance"><div class="mut">${bal < 0 ? 'Credit' : 'Balance due'}</div><div class="big">${money(Math.abs(bal))}</div>
-    ${processing ? html`<p class="mut">${money(processing)} is processing.</p>` : ''}
-    ${canPay ? html`<p><button class="primary" data-act="pay">Pay ${money(bal - processing)} from bank account</button></p>` : ''}
-    ${me_.hold_payments ? html`<p>Please contact management before sending a payment.</p>` : html`<p class="pre">${s.payment_instructions || 'Contact management for how to pay.'}</p>
-    <details><summary>I sent a payment</summary>${form('report', [field('amount', 'Amount', 'number', '', 'required min="0.01" step="0.01"'), field('paid_on', 'Date sent', 'date', today(), 'required'), select('method', 'How', METHODS), field('reference', 'Check / confirmation number')], 'Send to management')}<p class="mut">It counts once management confirms it was received.</p></details>`}
-  </div>
-  <h2>Repairs</h2>
-  <div class="card">${s.emergency_phone ? html`<p class="bad">Emergency (gas, fire, flood, no heat)? Call 911 if in danger, then ${s.emergency_phone}. Don't rely on this form.</p>` : html`<p class="bad">In an emergency call 911 or phone management. Don't rely on this form.</p>`}
-    <details><summary>New repair request</summary>${form('repair', [field('title', 'What is wrong?', 'text', '', 'required maxlength="150"'), select('urgency', 'Urgency', ['normal', 'urgent', 'emergency']), area('description', 'Details')], 'Submit request')}</details></div>
-  ${repairs.map(r => html`<div class="card"><h3>${r.title}</h3><div class="mut">${r.created_at.slice(0, 10)} · ${label(r.status)} · ${r.urgency}</div><p class="pre">${r.description}</p>${r.owner_reply ? html`<p class="pre"><b>Management:</b> ${r.owner_reply}</p>` : ''}</div>`)}
-  <h2>Charges</h2><div class="card">${table(['Due', 'For', 'Amount'], live.map(c => html`<tr><td>${c.due_date}</td><td>${c.description || label(c.kind)}</td><td class="num">${money(c.amount)}</td></tr>`))}</div>
-  <h2>Payments</h2><div class="card">${table(['Date', 'How', 'Status', 'Amount'], payments.map(x => html`<tr><td>${x.paid_on}</td><td>${label(x.method)}</td><td>${x.status === 'reported' ? 'awaiting confirmation' : x.status}</td><td class="num">${money(x.amount)}</td></tr>`))}</div>`;
+  const canPay = s.online_payments_enabled && !who.hold_payments && bal - processing >= 0.5;
+  const now = new Date(), thisMonth = today().slice(0, 7);
+  const months = ledger(live, payments);
+  const monthName = now.toLocaleDateString('en-US', { month: 'long' });
+  const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const nextIso = next.toLocaleDateString('en-CA');
+  const nextRent = who.monthly_rent > 0 && (!who.lease_end || who.lease_end >= nextIso) && !live.some(c => c.kind === 'rent' && c.due_date >= nextIso);
+  const billed = months.some(c => c.due_date.startsWith(thisMonth));
+
+  const state = bal > 0 ? (waiting >= bal ? ['wait', 'Payment sent, waiting to be confirmed'] : ['due', 'Due now'])
+    : billed ? ['ok', `${monthName} is paid`] : ['ok', 'Nothing due right now'];
+  const status = html`<section class="card status ${state[0]}">
+    <div class="state">${state[1]}</div>
+    <div class="amount">${money(bal > 0 ? bal : 0)}</div>
+    ${bal < 0 ? html`<p>You have a ${money(-bal)} credit.</p>` : ''}
+    ${waiting && state[0] === 'due' ? html`<p class="mut">${money(waiting)} sent, waiting to be confirmed.</p>` : ''}
+    ${nextRent ? html`<p class="mut">Next rent: ${money(who.monthly_rent)} on ${day(nextIso, { month: 'long', day: 'numeric' })}. To pay ahead, ask management first.</p>` : ''}
+    ${state[0] === 'due' ? go('pay', 'Pay rent', 'primary wide-btn') : ''}
+  </section>`;
+
+  const year_ = now.getFullYear();
+  const bars = Array.from({ length: 12 }, (_, i) => {
+    const key = `${year_}-${String(i + 1).padStart(2, '0')}`, rows = months.filter(c => c.due_date.startsWith(key));
+    const total = sum(rows), owed = sum(rows.map(r => ({ amount: r.owed })));
+    const kind = !rows.length ? 'none' : owed === 0 ? 'ok' : owed < total ? 'part' : 'due';
+    const name = new Date(year_, i, 1).toLocaleDateString('en-US', { month: 'short' });
+    const says = { none: 'no charge', ok: 'paid', part: 'partly paid', due: 'not paid' }[kind];
+    return html`<li class="${kind}${key === thisMonth ? ' current' : ''}" title="${name}: ${says}"><i aria-hidden="true">${{ none: '–', ok: '✓', part: '½', due: '!' }[kind]}</i><span>${name}</span><span class="sr">${says}</span></li>`;
+  });
+
+  const activity = [
+    ...live.map(c => ({ date: c.due_date, what: c.description || label(c.kind), amount: money(c.amount), cls: '' })),
+    ...payments.filter(x => x.status !== 'void').map(x => ({ date: x.paid_on, what: `Payment by ${label(x.method)}`, amount: money(x.amount), cls: x.status === 'confirmed' ? 'paid' : 'pending', note: x.status === 'confirmed' ? 'received' : x.status === 'processing' ? 'processing' : 'waiting to be confirmed' }))
+  ].sort((a, b) => b.date.localeCompare(a.date));
+  const list = rows => rows.length ? html`<ul class="rows">${rows.map(r => html`<li><span>${r.what}<small>${day(r.date)}${r.note ? ', ' + r.note : ''}</small></span><b class="${r.cls}">${r.amount}</b></li>`)}</ul>` : html`<p class="mut">Nothing yet.</p>`;
+
+  const open = repairs.filter(r => STAGE[r.status] < 2);
+  const emergency = s.emergency_phone ? html`<p class="warn">Gas, fire, flood or no heat? Call 911 if anyone is in danger, then ${s.emergency_phone}. Don't rely on this form.</p>` : html`<p class="warn">In an emergency call 911 or phone management. Don't rely on this form.</p>`;
+
+  const views = {
+    home: () => html`<div class="cols"><div>${status}<h2>${year_} rent</h2><ul class="year">${bars}</ul></div>
+      <div><h2>Repairs</h2>${open.length ? open.slice(0, 2).map(repairCard) : html`<p class="mut">No open repairs.</p>`}${go('repairs', 'Report a problem')}
+      <h2>Recent activity</h2>${list(activity.slice(0, 4))}</div></div>`,
+    pay: () => html`<div class="cols"><div>${status}${canPay ? html`<p><button class="primary wide-btn" data-act="pay">Pay ${money(bal - processing)} from bank account</button></p>` : ''}</div>
+      <div>${who.hold_payments ? html`<p class="card">Please contact management before sending a payment.</p>` : html`<h2>How to pay</h2><p class="pre">${s.payment_instructions || 'Contact management for how to pay.'}</p>
+      <h2>Tell us you paid</h2><div class="card">${form('report', [field('amount', 'Amount', 'number', bal > 0 ? (bal - waiting > 0 ? (bal - waiting).toFixed(2) : '') : '', 'required min="0.01" step="0.01" inputmode="decimal"'), field('paid_on', 'Date sent', 'date', today(), 'required'), select('method', 'How', METHODS), field('reference', 'Check or confirmation number')], 'Send to management')}<p class="mut">It counts once management confirms it arrived.</p></div>`}</div></div>`,
+    repairs: () => html`<div class="cols"><div><h2>New request</h2>${emergency}<div class="card">${form('repair', [field('title', 'What is wrong?', 'text', '', 'required maxlength="150"'), select('urgency', 'Urgency', ['normal', 'urgent', 'emergency']), area('description', 'Details')], 'Send request')}</div></div>
+      <div><h2>Your requests</h2>${repairs.length ? repairs.map(repairCard) : html`<p class="mut">No requests yet.</p>`}</div></div>`,
+    payments: () => html`<h2>Charges and payments</h2><div class="card">${list(activity)}</div>`,
+    residence: () => html`<h2>Your residence</h2><div class="card"><ul class="rows">${[['Name', who.full_name], ['Building', p?.name], ['Unit', u?.label], ['Monthly rent', money(who.monthly_rent)], ['Security deposit', money(who.security_deposit)], ['Lease ends', day(who.lease_end)], ['Emergency phone', s.emergency_phone]].filter(x => x[1]).map(([k, v]) => html`<li><span>${k}</span><b>${v}</b></li>`)}</ul></div>`
+  };
+  $('#nav').innerHTML = html`${PAGES.map(([k, v]) => go(k, v, k === page ? 'on' : ''))}`;
+  $('#app').innerHTML = html`${page === 'home' ? html`<p class="hello">${who.full_name}<span class="mut">${p?.name}, unit ${u?.label}</span></p>` : ''}${views[page]()}`;
 }
 
 /* ---------- admin ---------- */
@@ -256,8 +317,8 @@ const clean = v => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x.tr
 const tenantValues = v => ({ ...v, email: v.email.toLowerCase(), security_deposit: v.security_deposit ?? 0 });
 
 const FORMS = {
-  report: v => ins('payments', { ...v, tenant_id: D.tenant.id, status: 'reported' }),
-  repair: v => ins('repair_requests', { ...v, tenant_id: D.tenant.id }),
+  report: async v => { await ins('payments', { ...v, tenant_id: D.tenant.id, status: 'reported' }); return 'Sent to management.'; },
+  repair: async v => { await ins('repair_requests', { ...v, tenant_id: D.tenant.id }); return 'Request sent.'; },
   addTenant: v => ins('tenants', tenantValues(v)),
   editTenant: (v, id) => upd('tenants', id, tenantValues(v)),
   postRent: async v => { const n = check(await sb.rpc('post_rent', { month: v.month + '-01' })); return `Posted ${n} rent charge(s).`; },
@@ -302,7 +363,7 @@ document.addEventListener('submit', async ev => {
 document.addEventListener('click', async ev => {
   const t = ev.target.closest('[data-tab]'), a = ev.target.closest('[data-act]');
   try {
-    if (t) { tab = t.dataset.tab; await render(); }
+    if (t) { tab = t.dataset.tab; await render(); scrollTo(0, 0); }
     else if (a) { a.disabled = true; await ACTS[a.dataset.act](a.dataset.id); a.disabled = false; if (!['logout', 'pay', 'csv'].includes(a.dataset.act)) await render(); }
   } catch (e) { if (a) a.disabled = false; fail(e); }
 });
