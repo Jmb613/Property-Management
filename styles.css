@@ -66,3 +66,6 @@ body[data-view=tenant] input,body[data-view=tenant] select,body[data-view=tenant
 @media(min-width:760px){.amount{font-size:clamp(48px,6.4vw,76px)}}
 @media(max-width:440px){body[data-view=tenant] nav button{flex:1 1 auto;font-size:14px;padding-inline:0}}
 @media(max-width:360px){body[data-view=tenant] nav button{font-size:12.5px}}
+.remind{border-color:var(--acc);margin-top:16px}.remind h3{margin-top:0;color:var(--acc)}
+.lease{margin-top:12px}.lease input{display:block;margin-top:4px;max-width:100%}
+a{color:var(--acc)}

@@ -65,6 +65,7 @@
   window.supabase = {
     createClient: () => ({
       from,
+      storage: { from: () => ({ upload: async () => ({ data: {}, error: null }), createSignedUrl: async () => ({ data: { signedUrl: 'about:blank' }, error: null }) }) },
       rpc: async (fn) => ({ data: fn === 'post_rent' ? 0 : { admin: view === 'owner', tenant_id: view === 'tenant' ? 't1' : null }, error: null }),
       auth: { getSession: async () => ({ data: { session: session() } }), signOut: async () => ({}) },
       functions: { invoke: async () => ({ data: null, error: true }) }

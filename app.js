@@ -87,6 +87,9 @@ async function render() {
 const PAGES = [['home', 'Home'], ['pay', 'Pay'], ['repairs', 'Repairs'], ['payments', 'Payments'], ['residence', 'Residence']];
 const day = (d, opts = { month: 'short', day: 'numeric', year: 'numeric' }) => d ? new Date(String(d).slice(0, 10) + 'T12:00').toLocaleDateString('en-US', opts) : '';
 const STAGE = { new: 0, scheduled: 1, in_progress: 1, done: 2, closed: 2 };
+const daysUntil = d => Math.round((new Date(d + 'T12:00') - new Date(today() + 'T12:00')) / 864e5);
+const addDays = (d, n) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + n); return x.toLocaleDateString('en-CA'); };
+const leaseBtn = (id, text) => html`<button type="button" class="small" data-act="viewLease" data-id="${id}">${text}</button>`;
 const go = (page, text, cls = '') => html`<button type="button" class="${cls}" data-tab="${page}">${text}</button>`;
 
 // Confirmed money pays the oldest charges first, so each month can say whether it is paid.
@@ -156,8 +159,10 @@ async function renderTenant() {
   const open = repairs.filter(r => STAGE[r.status] < 2);
   const emergency = s.emergency_phone ? html`<p class="warn">Gas, fire, flood or no heat? Call 911 if anyone is in danger, then ${s.emergency_phone}. Don't rely on this form.</p>` : html`<p class="warn">In an emergency call 911 or phone management. Don't rely on this form.</p>`;
 
+  const left = who.lease_end ? daysUntil(who.lease_end) : null;
+  const reminder = left !== null && left >= 0 && left <= 31 ? html`<div class="card remind"><h3>Your lease ends ${day(who.lease_end)}</h3><p>${left === 0 ? 'That is today.' : left === 1 ? 'That is tomorrow.' : `That is in ${left} days.`} Please contact management about renewal.</p></div>` : '';
   const views = {
-    home: () => html`<div class="cols"><div>${status}<h2>${year_} rent</h2><ul class="year">${bars}</ul></div>
+    home: () => html`${reminder}<div class="cols"><div>${status}<h2>${year_} rent</h2><ul class="year">${bars}</ul></div>
       <div><h2>Repairs</h2>${open.length ? open.slice(0, 2).map(repairCard) : html`<p class="mut">No open repairs.</p>`}${go('repairs', 'Report a problem')}
       <h2>Recent activity</h2>${list(activity.slice(0, 4))}</div></div>`,
     pay: () => html`<div class="cols"><div>${status}${canPay ? html`<p><button class="primary wide-btn" data-act="pay">Pay ${money(bal - processing)} from bank account</button></p>` : ''}</div>
@@ -166,7 +171,7 @@ async function renderTenant() {
     repairs: () => html`<div class="cols"><div><h2>New request</h2>${emergency}<div class="card">${form('repair', [field('title', 'What is wrong?', 'text', '', 'required maxlength="150"'), select('urgency', 'Urgency', ['normal', 'urgent', 'emergency']), area('description', 'Details')], 'Send request')}</div></div>
       <div><h2>Your requests</h2>${repairs.length ? repairs.map(repairCard) : html`<p class="mut">No requests yet.</p>`}</div></div>`,
     payments: () => html`<h2>Charges and payments</h2><div class="card">${list(activity)}</div>`,
-    residence: () => html`<h2>Your residence</h2><div class="card"><ul class="rows">${[['Name', who.full_name], ['Building', p?.name], ['Unit', u?.label], ['Monthly rent', money(who.monthly_rent)], ['Security deposit', money(who.security_deposit)], ['Lease ends', day(who.lease_end)], ['Emergency phone', s.emergency_phone]].filter(x => x[1]).map(([k, v]) => html`<li><span>${k}</span><b>${v}</b></li>`)}</ul></div>`
+    residence: () => html`<h2>Your residence</h2><div class="card"><ul class="rows">${[['Name', who.full_name], ['Building', p?.name], ['Unit', u?.label], ['Monthly rent', money(who.monthly_rent)], ['Security deposit', money(who.security_deposit)], ['Lease ends', day(who.lease_end)], ['Emergency phone', s.emergency_phone]].filter(x => x[1]).map(([k, v]) => html`<li><span>${k}</span><b>${v}</b></li>`)}</ul></div>${who.lease_file ? html`<p>${leaseBtn(who.id, 'View my lease')}</p>` : ''}`
   };
   $('#nav').innerHTML = html`${PAGES.map(([k, v]) => go(k, v, k === page ? 'on' : ''))}`;
   $('#app').innerHTML = html`${page === 'home' ? html`<p class="hello">${who.full_name}<span class="mut">${p?.name}, unit ${u?.label}</span></p>` : ''}${views[page]()}`;
@@ -219,6 +224,7 @@ const VIEWS = {
     const soon = new Date(Date.now() + 45 * 864e5).toLocaleDateString('en-CA');
     const due = D.compliance_items.filter(c => !c.done && c.due_date <= soon);
     const bills = D.expenses.filter(e => !e.paid_on);
+    const ending = D.tenants.filter(t => t.active && t.lease_end && daysUntil(t.lease_end) <= 150).sort((a, b) => a.lease_end.localeCompare(b.lease_end));
     return html`<h2>This month</h2><div class="grid stats">
       <div class="card"><div class="mut">Collected</div><div class="big">${money(sum(got))}</div></div>
       <div class="card"><div class="mut">Expenses paid</div><div class="big">${money(sum(spent))}</div></div>
@@ -226,6 +232,7 @@ const VIEWS = {
       <div class="card"><div class="mut">Open repairs</div><div class="big">${open.length}</div></div></div>
     ${!D.properties.length ? html`<div class="card"><h3>Start here</h3><p>Settings: add a building and its units. Tenants: add each tenant. Money: post this month's rent.</p></div>` : ''}
     <h2>Needs attention</h2>
+    <div class="card"><h3>Leases ending (next 150 days)</h3>${table(['Tenant', 'Lease ends', 'Send renewal or notice by', ''], ending.map(t => { const by_ = addDays(t.lease_end, -90); return html`<tr><td>${t.full_name}</td><td>${t.lease_end}</td><td class="${by_ < today() ? 'bad' : ''}">${by_}${by_ < today() ? ' (passed)' : ''}</td><td><a href="mailto:${t.email}?subject=${encodeURIComponent('Your lease ends ' + day(t.lease_end))}&body=${encodeURIComponent(`Hello ${t.full_name},\n\nThis is a reminder that your lease ends on ${day(t.lease_end)}. Please contact me about renewal.\n\nThank you`)}">Email reminder</a></td></tr>`; }), 'No leases ending soon.')}<p class="mut">The 90-day date is a safety rule, not legal advice. A reminder is not a legal notice.</p></div>
     <div class="card"><h3>Filings and deadlines (next 45 days)</h3>${table(['Due', 'Item'], due.map(c => html`<tr><td class="${c.due_date < today() ? 'bad' : ''}">${c.due_date}</td><td>${c.title}</td></tr>`))}</div>
     <div class="card"><h3>Payments to confirm</h3>${paymentTable(reported)}</div>
     <div class="card"><h3>Unpaid bills</h3>${expenseTable(bills)}</div>
@@ -237,6 +244,7 @@ const VIEWS = {
       <div class="mut">${unitName(t.unit_id)} · ${t.email} · rent ${money(t.monthly_rent)} · deposit ${money(t.security_deposit)} · balance ${money(balance(t.id))}${t.lease_end ? ` · lease ends ${t.lease_end}` : ''}</div>
       ${t.hold_payments ? html`<p class="bad">Payment hold is ON</p>` : ''}
       <div class="row">${btn('hold', t.id, t.hold_payments ? 'Lift payment hold' : 'Put payment hold')}${btn('active', t.id, t.active ? 'Mark moved out' : 'Reactivate')}</div>
+      <div class="lease">${t.lease_file ? leaseBtn(t.id, 'View lease') : html`<span class="mut">No lease uploaded.</span>`}<label>${t.lease_file ? 'Replace lease' : 'Upload lease'} (PDF or photo)<input type="file" accept="application/pdf,image/jpeg,image/png" data-lease="${t.id}"></label></div>
       <details><summary class="mut">Edit</summary>${form('editTenant', tenantFields(t), 'Save', t.id)}</details></div>`)}`;
   },
   money() {
@@ -337,6 +345,14 @@ const FORMS = {
 
 const ACTS = {
   logout: async () => { await sb.auth.signOut(); location.reload(); },
+  // The file is private: a link that works for two minutes is made on each view.
+  viewLease: async id => {
+    const path = me.admin ? by(D.tenants, id)?.lease_file : D.tenant.lease_file;
+    const tabbed = window.open('', '_blank');
+    const { data, error } = await sb.storage.from('leases').createSignedUrl(path, 120);
+    if (error) { tabbed?.close(); throw error; }
+    if (tabbed) { tabbed.opener = null; tabbed.location = data.signedUrl; } else location.href = data.signedUrl;
+  },
   pay: async () => { const { data, error } = await sb.functions.invoke('create-checkout'); if (error || !data?.url) throw new Error('Online payment is not available right now.'); location.href = data.url; },
   hold: id => upd('tenants', id, { hold_payments: !by(D.tenants, id).hold_payments }),
   active: id => confirm('Change this tenant\'s portal access?') && upd('tenants', id, { active: !by(D.tenants, id).active }),
@@ -364,8 +380,20 @@ document.addEventListener('click', async ev => {
   const t = ev.target.closest('[data-tab]'), a = ev.target.closest('[data-act]');
   try {
     if (t) { tab = t.dataset.tab; await render(); scrollTo(0, 0); }
-    else if (a) { a.disabled = true; await ACTS[a.dataset.act](a.dataset.id); a.disabled = false; if (!['logout', 'pay', 'csv'].includes(a.dataset.act)) await render(); }
+    else if (a) { a.disabled = true; await ACTS[a.dataset.act](a.dataset.id); a.disabled = false; if (!['logout', 'pay', 'csv', 'viewLease'].includes(a.dataset.act)) await render(); }
   } catch (e) { if (a) a.disabled = false; fail(e); }
+});
+document.addEventListener('change', async ev => {
+  const input = ev.target.closest('[data-lease]'); if (!input?.files[0]) return;
+  const file = input.files[0], id = input.dataset.lease;
+  try {
+    if (file.size > 15 * 1024 * 1024) throw new Error('That file is over 15 MB.');
+    toast('Uploading…');
+    const path = `${id}/${Date.now()}.${{ 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' }[file.type] || 'pdf'}`;
+    check(await sb.storage.from('leases').upload(path, file, { contentType: file.type }));
+    await upd('tenants', id, { lease_file: path });
+    toast('Lease saved.'); await render();
+  } catch (e) { fail(e); input.value = ''; }
 });
 document.addEventListener('change', async ev => { if (ev.target.id === 'year') { year = +ev.target.value; await render(); } });
 boot().catch(e => { $('#app').textContent = 'Could not load: ' + e.message; });

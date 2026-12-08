@@ -239,3 +239,13 @@ language sql stable security invoker set search_path = '' as $$
 $$;
 revoke execute on function public.whoami() from public, anon;
 grant execute on function public.whoami() to authenticated;
+
+-- Lease files: private bucket. Admins manage; a tenant reads only their own folder.
+alter table public.tenants add column lease_file text;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('leases', 'leases', false, 15728640, array['application/pdf','image/jpeg','image/png']);
+create policy leases_admin on storage.objects for all to authenticated
+  using (bucket_id = 'leases' and (select private.is_admin()))
+  with check (bucket_id = 'leases' and (select private.is_admin()));
+create policy leases_tenant_read on storage.objects for select to authenticated
+  using (bucket_id = 'leases' and (storage.foldername(name))[1] = (select private.my_tenant_id())::text);
