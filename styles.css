@@ -19,3 +19,4 @@ label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mut)
 input,select,textarea{font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
 summary{cursor:pointer;font-weight:600}.pre{white-space:pre-wrap}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;display:none;max-width:90%}
+.signin-hero{display:none}

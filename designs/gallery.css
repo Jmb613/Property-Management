@@ -1,0 +1,8 @@
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{display:flex;flex-direction:column;font:14px system-ui,sans-serif;background:#000;color:#fff}
+header{padding:8px 10px;display:grid;gap:7px;border-bottom:1px solid #333}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;max-width:900px;width:100%;margin:0 auto}
+.title{text-align:center;min-width:0;flex:1}.title strong{display:block;font-size:16px}.title span{display:block;color:#999;font-size:12px}
+button,select{font:inherit;background:#111;color:#fff;border:1px solid #333;border-radius:7px;padding:7px 11px;cursor:pointer;white-space:nowrap}
+select{min-width:0;flex:1}#views{display:flex;gap:4px}#views button.on{background:#fff;color:#000}
+iframe{flex:1;width:100%;border:0;background:#fff}

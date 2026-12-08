@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pick a design</title>
+<link rel="stylesheet" href="gallery.css">
+</head>
+<body>
+<header>
+  <div class="row">
+    <button id="prev" aria-label="Previous design">‹ Back</button>
+    <div class="title"><strong id="name"></strong><span id="about"></span></div>
+    <button id="next" aria-label="Next design">Next ›</button>
+  </div>
+  <div class="row">
+    <select id="pick" aria-label="Jump to a design"></select>
+    <div id="views">
+      <button data-v="login">Sign-in</button><button data-v="owner">Owner</button><button data-v="tenant">Tenant</button>
+    </div>
+  </div>
+</header>
+<iframe id="frame" title="Design preview"></iframe>
+<script src="list.js"></script>
+<script src="gallery.js"></script>
+</body>
+</html>

@@ -44,7 +44,9 @@ async function boot() {
   $('#nav').innerHTML = '';
   if (!session) {
     $('#who').innerHTML = '';
-    $('#app').innerHTML = html`<div class="card"><h2>Sign in</h2><p>Use the Google account your property manager has on file.</p><div id="gbtn">Loading Google sign-in…</div></div>`;
+    document.body.dataset.view = 'login';
+    const brand = window.BRAND || {};
+    $('#app').innerHTML = html`<div class="signin"><div class="signin-hero"><div class="signin-art" aria-hidden="true"></div><h1>${brand.title || 'Your home, all in one place.'}</h1><p>${brand.sub || 'Check your balance, see your payments and ask for repairs.'}</p></div><div class="card signin-box"><h2>Sign in</h2><p>Use the Google account your property manager has on file.</p><div id="gbtn">Loading Google sign-in…</div></div></div>`;
     await googleButton();
     return;
   }
@@ -76,6 +78,8 @@ async function googleButton() {
 }
 
 async function render() {
+  document.body.dataset.view = me.admin ? 'admin' : 'tenant';
+  document.body.dataset.tab = tab;
   if (me.admin) return renderAdmin();
   return renderTenant();
 }
@@ -93,7 +97,7 @@ async function renderTenant() {
   const canPay = s.online_payments_enabled && !me_.hold_payments && bal - processing >= 0.5;
   $('#app').innerHTML = html`
   <h2>${me_.full_name}</h2><p class="mut">${p?.name} · Unit ${u?.label} · Monthly rent ${money(me_.monthly_rent)}</p>
-  <div class="card"><div class="mut">${bal < 0 ? 'Credit' : 'Balance due'}</div><div class="big">${money(Math.abs(bal))}</div>
+  <div class="card balance"><div class="mut">${bal < 0 ? 'Credit' : 'Balance due'}</div><div class="big">${money(Math.abs(bal))}</div>
     ${processing ? html`<p class="mut">${money(processing)} is processing.</p>` : ''}
     ${canPay ? html`<p><button class="primary" data-act="pay">Pay ${money(bal - processing)} from bank account</button></p>` : ''}
     ${me_.hold_payments ? html`<p>Please contact management before sending a payment.</p>` : html`<p class="pre">${s.payment_instructions || 'Contact management for how to pay.'}</p>
@@ -154,7 +158,7 @@ const VIEWS = {
     const soon = new Date(Date.now() + 45 * 864e5).toLocaleDateString('en-CA');
     const due = D.compliance_items.filter(c => !c.done && c.due_date <= soon);
     const bills = D.expenses.filter(e => !e.paid_on);
-    return html`<h2>This month</h2><div class="grid">
+    return html`<h2>This month</h2><div class="grid stats">
       <div class="card"><div class="mut">Collected</div><div class="big">${money(sum(got))}</div></div>
       <div class="card"><div class="mut">Expenses paid</div><div class="big">${money(sum(spent))}</div></div>
       <div class="card"><div class="mut">Owed by tenants</div><div class="big">${money(owing.reduce((a, t) => a + balance(t.id), 0))}</div></div>
