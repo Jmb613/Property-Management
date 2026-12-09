@@ -38,6 +38,9 @@ const table = (heads, rows, empty = 'Nothing yet.') => rows.length ? html`<div c
 const btn = (act, id, text, cls = 'small') => html`<button type="button" class="${cls}" data-act="${act}" data-id="${id}">${text}</button>`;
 
 let me = null, tab = 'overview', D = {}, year = new Date().getFullYear();
+// Which buildings the owner is looking at. Empty means all of them.
+let picked = (() => { try { return JSON.parse(localStorage.getItem('buildings') || '[]'); } catch { return []; } })();
+const savePicked = () => { try { localStorage.setItem('buildings', JSON.stringify(picked)); } catch { /* optional convenience */ } };
 
 async function boot() {
   const { data: { session } } = await sb.auth.getSession();
@@ -84,7 +87,7 @@ async function render() {
 }
 
 /* ---------- tenant ---------- */
-const PAGES = [['home', 'Home'], ['pay', 'Pay'], ['repairs', 'Repairs'], ['payments', 'Payments'], ['residence', 'Residence']];
+const PAGES = [['home', 'Home'], ['pay', 'Pay'], ['repairs', 'Repairs'], ['payments', 'Charges'], ['residence', 'Documents']];
 const day = (d, opts = { month: 'short', day: 'numeric', year: 'numeric' }) => d ? new Date(String(d).slice(0, 10) + 'T12:00').toLocaleDateString('en-US', opts) : '';
 const STAGE = { new: 0, scheduled: 1, in_progress: 1, done: 2, closed: 2 };
 const daysUntil = d => Math.round((new Date(d + 'T12:00') - new Date(today() + 'T12:00')) / 864e5);
@@ -110,11 +113,11 @@ function repairCard(r) {
 }
 
 async function renderTenant() {
-  const [t, units, props, charges, payments, repairs, settings, receipts] = await Promise.all([
+  const [t, units, props, charges, payments, repairs, settings, receipts, documents] = await Promise.all([
     all('tenants'), all('units'), all('properties'), all('charges', 'due_date', false),
-    all('payments', 'paid_on', false), all('repair_requests', 'created_at', false), all('settings'), all('receipts', 'number', false)]);
+    all('payments', 'paid_on', false), all('repair_requests', 'created_at', false), all('settings'), all('receipts', 'number', false), all('documents', 'uploaded_at', false)]);
   const who = t[0], s = settings[0] || {}, u = units[0], p = props[0];
-  D = { tenant: who, receipts };
+  D = { tenant: who, receipts, documents };
   const page = PAGES.some(x => x[0] === tab) ? tab : 'home';
   const live = charges.filter(c => !c.voided);
   const bal = Math.round((sum(live) - sum(payments.filter(x => x.status === 'confirmed'))) * 100) / 100;
@@ -171,7 +174,7 @@ async function renderTenant() {
     repairs: () => html`<div class="cols"><div><h2>New request</h2>${emergency}<div class="card">${form('repair', [field('title', 'What is wrong?', 'text', '', 'required maxlength="150"'), select('urgency', 'Urgency', ['normal', 'urgent', 'emergency']), area('description', 'Details')], 'Send request')}</div></div>
       <div><h2>Your requests</h2>${repairs.length ? repairs.map(repairCard) : html`<p class="mut">No requests yet.</p>`}</div></div>`,
     payments: () => html`<h2>Charges and payments</h2><div class="card">${list(activity)}</div>${D.receipts.length ? html`<h2>Receipts</h2><div class="card">${receiptList(D.receipts)}</div>` : ''}`,
-    residence: () => html`<h2>Your residence</h2><div class="card"><ul class="rows">${[['Name', who.full_name], ['Building', p?.name], ['Unit', u?.label], ['Monthly rent', money(who.monthly_rent)], ['Security deposit', money(who.security_deposit)], ['Lease ends', day(who.lease_end)], ['Emergency phone', s.emergency_phone]].filter(x => x[1]).map(([k, v]) => html`<li><span>${k}</span><b>${v}</b></li>`)}</ul></div>${who.lease_file ? html`<p>${leaseBtn(who.id, 'View my lease')}</p>` : ''}`
+    residence: () => html`<h2>Lease and documents</h2><div class="card">${who.lease_file || documents.length ? html`<ul class="rows">${who.lease_file ? html`<li><span>My lease</span>${leaseBtn(who.id, 'View')}</li>` : ''}${documents.map(d => html`<li><span>${d.title}<small>${day(d.uploaded_at)}</small></span>${btn('viewDoc', d.id, 'View')}</li>`)}</ul>` : html`<p class="mut">Nothing has been uploaded yet.</p>`}</div><h2>Your residence</h2><div class="card"><ul class="rows">${[['Name', who.full_name], ['Building', p?.name], ['Unit', u?.label], ['Monthly rent', money(who.monthly_rent)], ['Security deposit', money(who.security_deposit)], ['Lease ends', day(who.lease_end)], ['Emergency phone', s.emergency_phone]].filter(x => x[1]).map(([k, v]) => html`<li><span>${k}</span><b>${v}</b></li>`)}</ul></div>`
   };
   $('#nav').innerHTML = html`${PAGES.map(([k, v]) => go(k, v, k === page ? 'on' : ''))}`;
   $('#app').innerHTML = html`${page === 'home' ? html`<p class="hello">${who.full_name}<span class="mut">${p?.name}, unit ${u?.label}</span></p>` : ''}${views[page]()}`;
@@ -180,16 +183,30 @@ async function renderTenant() {
 /* ---------- admin ---------- */
 const TABS = ['overview', 'tenants', 'money', 'expenses', 'repairs', 'compliance', 'reports', 'handover', 'settings'];
 async function renderAdmin() {
-  const names = ['properties', 'units', 'tenants', 'tenant_balances', 'charges', 'payments', 'expenses', 'repair_requests', 'repair_notes', 'compliance_items', 'handover_questions', 'settings', 'admins', 'receipts'];
-  const orders = { properties: 'name', units: 'label', tenants: 'full_name', tenant_balances: 'tenant_id', charges: 'due_date', payments: 'paid_on', expenses: 'created_at', repair_requests: 'created_at', repair_notes: 'request_id', compliance_items: 'due_date', handover_questions: 'sort', admins: 'email', receipts: 'number' };
+  const names = ['properties', 'units', 'tenants', 'tenant_balances', 'charges', 'payments', 'expenses', 'repair_requests', 'repair_notes', 'compliance_items', 'handover_questions', 'settings', 'admins', 'receipts', 'documents'];
+  const orders = { properties: 'name', units: 'label', tenants: 'full_name', tenant_balances: 'tenant_id', charges: 'due_date', payments: 'paid_on', expenses: 'created_at', repair_requests: 'created_at', repair_notes: 'request_id', compliance_items: 'due_date', handover_questions: 'sort', admins: 'email', receipts: 'number', documents: 'uploaded_at' };
   const res = await Promise.all(names.map(async n => {
     if (n === 'repair_notes' || n === 'admins' || n === 'tenant_balances') return check(await sb.from(n).select('*'));
     return all(n, orders[n], !['charges', 'payments', 'expenses', 'repair_requests'].includes(n));
   }));
   D = Object.fromEntries(names.map((n, i) => [n, res[i]]));
   D.mailReady = (await sb.rpc('mail_ready')).data === true;
+  D.allProperties = D.properties; D.allUnits = D.units;
+  picked = picked.filter(id => D.properties.some(p => p.id === id));
+  if (picked.length) { // everything below follows the buildings chosen at the top
+    const inB = id => picked.includes(id);
+    D.properties = D.properties.filter(p => inB(p.id));
+    D.units = D.units.filter(u => inB(u.property_id));
+    const unitIds = new Set(D.units.map(u => u.id));
+    D.tenants = D.tenants.filter(t => unitIds.has(t.unit_id));
+    const tenantIds = new Set(D.tenants.map(t => t.id));
+    for (const n of ['tenant_balances', 'charges', 'payments', 'receipts', 'repair_requests', 'documents']) D[n] = D[n].filter(x => tenantIds.has(x.tenant_id));
+    D.expenses = D.expenses.filter(e => inB(e.property_id));
+    D.compliance_items = D.compliance_items.filter(c => !c.property_id || inB(c.property_id));
+  }
+  const bar = D.allProperties.length > 1 ? html`<div class="filter" role="group" aria-label="Buildings"><span class="mut">Buildings</span>${D.allProperties.map(p => html`<button type="button" class="small chip${picked.includes(p.id) ? ' on' : ''}" aria-pressed="${picked.includes(p.id)}" data-act="pick" data-id="${p.id}">${p.name}</button>`)}${picked.length ? btn('pickAll', '', 'Show all') : html`<span class="mut">Showing all</span>`}</div>` : '';
   $('#nav').innerHTML = html`${TABS.map(t => html`<button data-tab="${t}" class="${t === tab ? 'on' : ''}">${t[0].toUpperCase() + t.slice(1)}</button>`)}`;
-  $('#app').innerHTML = VIEWS[tab]();
+  $('#app').innerHTML = html`${bar}${VIEWS[tab]()}`;
 }
 
 const by = (list, id, key = 'id') => list.find(x => x[key] === id);
@@ -197,8 +214,8 @@ const propName = id => by(D.properties, id)?.name || 'All / unassigned';
 const unitName = id => { const u = by(D.units, id); return u ? `${propName(u.property_id)} #${u.label}` : 'No unit'; };
 const tName = id => by(D.tenants, id)?.full_name || '?';
 const balance = id => { const b = by(D.tenant_balances, id, 'tenant_id'); return b ? Math.round((b.charged - b.paid) * 100) / 100 : 0; };
-const propOpts = () => [['', 'All / not specific'], ...D.properties.map(p => [p.id, p.name])];
-const unitOpts = () => D.units.map(u => [u.id, unitName(u.id)]);
+const propOpts = () => [['', 'All / not specific'], ...D.allProperties.map(p => [p.id, p.name])];
+const unitOpts = () => D.allUnits.map(u => [u.id, `${by(D.allProperties, u.property_id)?.name || ''} #${u.label}`]);
 const tenantOpts = () => D.tenants.map(t => [t.id, `${t.full_name} (${unitName(t.unit_id)})${t.active ? '' : ' - moved out'}`]);
 
 const tenantFields = t => [field('full_name', 'Legal name', 'text', t.full_name, 'required'), field('email', 'Google account email', 'email', t.email, 'required'), field('phone', 'Phone', 'tel', t.phone),
@@ -235,7 +252,7 @@ const VIEWS = {
       <div class="card"><div class="mut">Expenses paid</div><div class="big">${money(sum(spent))}</div></div>
       <div class="card"><div class="mut">Owed by tenants</div><div class="big">${money(owing.reduce((a, t) => a + balance(t.id), 0))}</div></div>
       <div class="card"><div class="mut">Open repairs</div><div class="big">${open.length}</div></div></div>
-    ${!D.properties.length ? html`<div class="card"><h3>Start here</h3><p>Settings: add a building and its units. Tenants: add each tenant. Money: post this month's rent.</p></div>` : ''}
+    ${!D.allProperties.length ? html`<div class="card"><h3>Start here</h3><p>Settings: add a building and its units. Tenants: add each tenant. Money: post this month's rent.</p></div>` : ''}
     <h2>Needs attention</h2>
     <div class="card"><h3>Leases ending (next 150 days)</h3>${table(['Tenant', 'Lease ends', 'Send renewal or notice by', ''], ending.map(t => { const by_ = addDays(t.lease_end, -90); return html`<tr><td>${t.full_name}</td><td>${t.lease_end}</td><td class="${by_ < today() ? 'bad' : ''}">${by_}${by_ < today() ? ' (passed)' : ''}</td><td><a href="mailto:${t.email}?subject=${encodeURIComponent('Your lease ends ' + day(t.lease_end))}&body=${encodeURIComponent(`Hello ${t.full_name},\n\nThis is a reminder that your lease ends on ${day(t.lease_end)}. Please contact me about renewal.\n\nThank you`)}">Email reminder</a></td></tr>`; }), 'No leases ending soon.')}<p class="mut">The 90-day date is a safety rule, not legal advice. A reminder is not a legal notice.</p></div>
     <div class="card"><h3>Filings and deadlines (next 45 days)</h3>${table(['Due', 'Item'], due.map(c => html`<tr><td class="${c.due_date < today() ? 'bad' : ''}">${c.due_date}</td><td>${c.title}</td></tr>`))}</div>
@@ -244,12 +261,14 @@ const VIEWS = {
     <div class="card"><h3>Balances owed</h3>${table(['Tenant', 'Unit', 'Owes'], owing.map(t => html`<tr><td>${t.full_name}</td><td>${unitName(t.unit_id)}</td><td class="num">${money(balance(t.id))}</td></tr>`))}</div>`;
   },
   tenants() {
-    return html`<h2>Tenants</h2><div class="card"><details><summary>Add a tenant</summary>${D.units.length ? form('addTenant', tenantFields({}), 'Create account') : html`<p>Add a building and unit under Settings first.</p>`}</details></div>
+    return html`<h2>Tenants</h2><div class="card"><details><summary>Add a tenant</summary>${D.allUnits.length ? form('addTenant', tenantFields({}), 'Create account') : html`<p>Add a building and unit under Settings first.</p>`}</details></div>
     ${D.tenants.map(t => html`<div class="card"><h3>${t.full_name} ${t.active ? '' : html`<span class="bad">(moved out)</span>`}</h3>
       <div class="mut">${unitName(t.unit_id)} · ${t.email} · rent ${money(t.monthly_rent)} · deposit ${money(t.security_deposit)} · balance ${money(balance(t.id))}${t.lease_end ? ` · lease ends ${t.lease_end}` : ''}</div>
       ${t.hold_payments ? html`<p class="bad">Payment hold is ON</p>` : ''}
       <div class="row">${btn('hold', t.id, t.hold_payments ? 'Lift payment hold' : 'Put payment hold')}${btn('active', t.id, t.active ? 'Mark moved out' : 'Reactivate')}</div>
       <div class="lease">${t.lease_file ? leaseBtn(t.id, 'View lease') : html`<span class="mut">No lease uploaded.</span>`}<label>${t.lease_file ? 'Replace lease' : 'Upload lease'} (PDF or photo)<input type="file" accept="application/pdf,image/jpeg,image/png" data-lease="${t.id}"></label></div>
+      <div class="docs"><h4>Documents tenant can see</h4>${D.documents.filter(d => d.tenant_id === t.id).map(d => html`<div class="row"><span>${d.title}</span>${btn('viewDoc', d.id, 'View')}${btn('delDoc', d.id, 'Delete')}</div>`)}
+        <details><summary>Upload a document</summary>${form('addDoc', [field('title', 'Name (for example House rules)', 'text', '', 'required maxlength="150"'), html`<label>File (PDF or photo, up to 15 MB)<input name="file" type="file" accept="application/pdf,image/jpeg,image/png" required></label>`], 'Upload', t.id)}</details></div>
       <details><summary>Add cash or check payment</summary>${form('addPayment', paymentFields(), 'Save payment', t.id)}</details>
       <details><summary class="mut">Edit</summary>${form('editTenant', tenantFields(t), 'Save', t.id)}</details></div>`)}`;
   },
@@ -309,9 +328,9 @@ const VIEWS = {
     <p><a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">Create the app password</a></p>
     ${D.mailReady ? html`<p>${btn('testMail', '', 'Send test email')}</p>` : ''}</div>
     <h2>Receipts and copies</h2><div class="card">${form('receiptSettings', [field('receipt_signer', 'Your name, as it signs receipts', 'text', s.receipt_signer, 'required'), field('receipt_title', 'Your title (for example Managing Agent)', 'text', s.receipt_title, 'required'), field('copy_email', 'Send copies of tenant emails to (blank = your admin Gmail)', 'email', s.copy_email)], 'Save')}<p class="mut">Saving your name signs each receipt electronically with it.</p></div>
-    <h2>Buildings and units</h2><div class="card">${table(['Building', 'Address', 'Units'], D.properties.map(p => html`<tr><td>${p.name}</td><td>${p.address}</td><td>${D.units.filter(u => u.property_id === p.id).map(u => u.label).join(', ')}</td></tr>`))}
+    <h2>Buildings and units</h2><div class="card">${table(['Building', 'Address', 'Units'], D.allProperties.map(p => html`<tr><td>${p.name}</td><td>${p.address}</td><td>${D.allUnits.filter(u => u.property_id === p.id).map(u => u.label).join(', ')}</td></tr>`))}
       <details><summary>Add a building</summary>${form('addProperty', [field('name', 'Short name', 'text', '', 'required'), field('address', 'Address')], 'Add')}</details>
-      <details><summary>Add units</summary>${form('addUnits', [select('property_id', 'Building', D.properties.map(p => [p.id, p.name])), field('labels', 'Unit numbers, separated by commas', 'text', '', 'required')], 'Add')}</details></div>
+      <details><summary>Add units</summary>${form('addUnits', [select('property_id', 'Building', D.allProperties.map(p => [p.id, p.name])), field('labels', 'Unit numbers, separated by commas', 'text', '', 'required')], 'Add')}</details></div>
     <h2>Tenant portal</h2><div class="card">${form('settings', [area('payment_instructions', 'How to pay (tenants see this)', s.payment_instructions), field('emergency_phone', 'Emergency phone', 'tel', s.emergency_phone), select('online_payments_enabled', 'Online bank payments (needs Stripe setup)', [['false', 'Off'], ['true', 'On']], s.online_payments_enabled)], 'Save')}</div>
     <h2>Admins</h2><div class="card"><p class="mut">Admins see and change everything.</p>${table(['Google email'], D.admins.map(a => html`<tr><td>${a.email}</td></tr>`))}${form('addAdmin', field('email', 'Add admin (Google email)', 'email', '', 'required'), 'Add')}</div>`;
   }
@@ -345,6 +364,16 @@ const FORMS = {
   addTenant: v => ins('tenants', tenantValues(v)),
   editTenant: (v, id) => upd('tenants', id, tenantValues(v)),
   postRent: async v => { const n = check(await sb.rpc('post_rent', { month: v.month + '-01' })); return `Posted ${n} rent charge(s).`; },
+  addDoc: async ({ title, file }, id) => {
+    if (!file?.size) throw new Error('Choose a file.');
+    if (file.size > 15 * 1024 * 1024) throw new Error('That file is over 15 MB.');
+    const ext = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' }[file.type];
+    if (!ext) throw new Error('Use a PDF, JPG or PNG.');
+    const path = `${id}/docs/${Date.now()}.${ext}`;
+    check(await sb.storage.from('leases').upload(path, file, { contentType: file.type }));
+    check(await sb.from('documents').insert({ tenant_id: id, title, file: path }));
+    return 'Document uploaded. The tenant can see it now.';
+  },
   addPayment: async ({ photo, ...v }, id) => {
     const tenant_id = v.tenant_id || id;
     let proof_file = null;
@@ -380,6 +409,15 @@ const ACTS = {
   logout: async () => { await sb.auth.signOut(); location.reload(); },
   // The file is private: a link that works for two minutes is made on each view.
   viewLease: async id => openPrivate('leases', me.admin ? by(D.tenants, id)?.lease_file : D.tenant.lease_file),
+  viewDoc: async id => openPrivate('leases', by(D.documents, id)?.file),
+  delDoc: async id => {
+    const d = by(D.documents, id);
+    if (!confirm(`Delete "${d.title}"? The tenant will no longer see it.`)) return;
+    await sb.storage.from('leases').remove([d.file]);
+    check(await sb.from('documents').delete().eq('id', id));
+  },
+  pick: id => { picked = picked.includes(id) ? picked.filter(x => x !== id) : [...picked, id]; savePicked(); },
+  pickAll: () => { picked = []; savePicked(); },
   viewProof: async id => openPrivate('proofs', by(D.payments, id)?.proof_file),
   pay: async () => { const { data, error } = await sb.functions.invoke('create-checkout'); if (error || !data?.url) throw new Error('Online payment is not available right now.'); location.href = data.url; },
   hold: id => upd('tenants', id, { hold_payments: !by(D.tenants, id).hold_payments }),
@@ -421,7 +459,7 @@ document.addEventListener('click', async ev => {
   const t = ev.target.closest('[data-tab]'), a = ev.target.closest('[data-act]');
   try {
     if (t) { tab = t.dataset.tab; await render(); scrollTo(0, 0); }
-    else if (a) { a.disabled = true; await ACTS[a.dataset.act](a.dataset.id); a.disabled = false; if (!['logout', 'pay', 'csv', 'viewLease', 'viewProof', 'viewReceipt'].includes(a.dataset.act)) await render(); }
+    else if (a) { a.disabled = true; await ACTS[a.dataset.act](a.dataset.id); a.disabled = false; if (!['logout', 'pay', 'csv', 'viewLease', 'viewDoc', 'viewProof', 'viewReceipt'].includes(a.dataset.act)) await render(); }
   } catch (e) { if (a) a.disabled = false; fail(e); }
 });
 document.addEventListener('change', async ev => {

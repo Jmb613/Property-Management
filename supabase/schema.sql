@@ -252,3 +252,4 @@ create policy leases_tenant_read on storage.objects for select to authenticated
 
 -- Automatic emails: see supabase/emails.sql
 -- Rent receipts: see supabase/receipts.sql
+-- Documents and the three Brooklyn buildings: see supabase/documents.sql

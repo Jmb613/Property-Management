@@ -29,6 +29,7 @@
     handover_questions: [{ id: 'q1', area: 'Rent', question: 'Where is rent deposited?', sort: 1 }, { id: 'q2', area: 'Repairs', question: 'Who do you call for heat?', sort: 2 }],
     settings: [{ id: 1, payment_instructions: 'Pay by check, money order or Zelle to the management office.', emergency_phone: '(555) 010-0142', online_payments_enabled: false }],
     admins: [{ email: 'owner@example.com' }],
+    documents: [{ id: 'd1', tenant_id: 't1', title: 'House rules', file: 't1/docs/x.pdf', uploaded_at: day(-3) + 'T12:00:00Z' }, { id: 'd2', tenant_id: 't3', title: 'Parking agreement', file: 't3/docs/y.pdf', uploaded_at: day(-1) + 'T12:00:00Z' }],
     receipts: [{ id: 'rc1', number: 1, tenant_id: 't1', tenant_name: 'Maya Rivera', premises: '48 Alder Street (sample), Unit 2A', period: 'this month rent (part)', amount: 2000, method: 'money_order', reference: '100', received_on: month + '02', signer_name: 'Sample Owner', signer_title: 'Managing Agent', emailed_at: day(0) }]
   };
 
@@ -48,7 +49,7 @@
         if (name === 'tenants') out = out.filter(r => r.id === 't1');
         else if (name === 'units') out = out.filter(r => r.id === 'u1');
         else if (name === 'properties') out = out.filter(r => r.id === 'p1');
-        else if (['charges', 'payments', 'repair_requests', 'receipts'].includes(name)) out = out.filter(r => r.tenant_id === 't1');
+        else if (['charges', 'payments', 'repair_requests', 'receipts', 'documents'].includes(name)) out = out.filter(r => r.tenant_id === 't1');
       }
       return { data: one ? out[0] : out, error: null };
     };
