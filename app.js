@@ -49,7 +49,7 @@ async function boot() {
     $('#who').innerHTML = '';
     document.body.dataset.view = 'login';
     const brand = window.BRAND || {};
-    $('#app').innerHTML = html`<div class="signin"><div class="signin-hero"><div class="signin-art" aria-hidden="true"></div><h1>${brand.title || 'Welcome home.'}</h1><p>${brand.sub || 'Resident services for your building.'}</p></div><div class="card signin-box"><h2>Sign in</h2><p>Use the Google account your property manager has on file.</p><div id="gbtn">Loading Google sign-in…</div></div></div>`;
+    $('#app').innerHTML = html`<div class="signin"><div class="signin-hero"><div class="signin-art" aria-hidden="true"></div><h1>${brand.title || 'Welcome home.'}</h1><p>${brand.sub || 'Resident services for your building.'}</p></div><div class="card signin-box"><h2>Sign in</h2><p>Use the Google account your property manager has on file.</p><div id="gbtn">Loading Google sign-in…</div><p class="mut"><a href="privacy.html">Privacy policy</a></p></div></div>`;
     await googleButton();
     return;
   }
